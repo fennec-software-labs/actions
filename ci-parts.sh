@@ -1,0 +1,9 @@
+# Parts for this repository's own CI (exercised by ./changes and ./part).
+# shellcheck shell=sh disable=SC2034
+parts="shell"
+
+shell_paths='\.sh$'
+shell() {
+	sh -n tools/install.sh
+	sh -n engine/ci-local.sh
+}

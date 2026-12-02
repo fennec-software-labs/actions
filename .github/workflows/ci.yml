@@ -13,6 +13,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.changes.outputs.parts }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changes
+        uses: ./changes
+
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -25,4 +38,17 @@ jobs:
         with:
           workflows: "true"
       - name: Audit composite actions with zizmor
-        run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security
+        run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security changes part
+
+  shell:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.parts).shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./part
+        with:
+          part: shell

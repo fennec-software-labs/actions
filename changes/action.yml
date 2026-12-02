@@ -1,0 +1,33 @@
+# Which of a repo's parts (its ci-parts.sh) a change touches, the same way
+# make ci decides on a laptop (engine/ci-local.sh). After a checkout with
+# fetch-depth 0:
+#
+#   - id: changes
+#     uses: fennec-software-labs/actions/changes@v1
+#   # then a part job: if: fromJSON(needs.changes.outputs.parts).app
+#
+# parts is JSON, {"app":true,"go":false}; a change to the workflows or to
+# ci-parts.sh, or no usable base (a first push), runs every part.
+name: Changed parts
+description: Which parts in ci-parts.sh a change touches, as JSON
+
+inputs:
+  base:
+    description: Commit to compare HEAD with; empty runs every part
+    default: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+outputs:
+  parts:
+    description: 'JSON: each part in ci-parts.sh, true when the change touches it'
+    value: ${{ steps.parts.outputs.parts }}
+
+runs:
+  using: composite
+  steps:
+    - id: parts
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+      run: |
+        parts=$(sh "$GITHUB_ACTION_PATH/../engine/ci-local.sh" --changed "$BASE")
+        echo "$parts"
+        echo "parts=$parts" >> "$GITHUB_OUTPUT"
