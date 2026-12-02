@@ -1,0 +1,25 @@
+# Installs CI security tools at pinned, checksummed versions (install.sh
+# holds the versions; one place for every repo) and puts them on the PATH
+# for the steps after it. Linux x86-64 runners only.
+#
+#   - uses: fennec-software-labs/actions/tools@v1
+#     with:
+#       tools: golangci-lint
+name: Security tools
+description: gitleaks, osv-scanner, actionlint or golangci-lint, pinned and checksummed
+
+inputs:
+  tools:
+    description: Space-separated, from gitleaks, osv-scanner, actionlint, golangci-lint
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      # Word splitting on purpose: one argument per tool.
+      run: |
+        # shellcheck disable=SC2086
+        sh "$GITHUB_ACTION_PATH/install.sh" $TOOLS

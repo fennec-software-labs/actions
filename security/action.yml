@@ -1,0 +1,93 @@
+# Shared security checks for any repo. After a checkout with fetch-depth 0:
+#
+#   - uses: actions/checkout@v4
+#     with:
+#       persist-credentials: false
+#       fetch-depth: 0
+#   - uses: fennec-software-labs/actions/security@v1
+#
+# - gitleaks: no secret in the commits this run adds (the whole history on a
+#   first push). The repo's .gitleaks.toml and .gitleaksignore apply.
+# - osv-scanner: no known vulnerability in any dependency, every lockfile in
+#   the repo (Go, npm, Dart, Rust, Ruby...). The repo's osv-scanner.toml
+#   lists accepted ones, each with a reason and a review date. Every
+#   version with a known vulnerability counts, used or not: whether the
+#   code calls it is govulncheck's job, in the repo's Go job.
+# - when the workflows change (or always, with workflows: "true"):
+#   actionlint (with shellcheck; the repo's .github/actionlint.yaml) and
+#   zizmor (the repo's .github/zizmor.yml).
+#
+# Each repo keeps its own exceptions next to its code; the tools and their
+# versions live here (../tools/install.sh).
+name: Security checks
+description: Secrets, known vulnerabilities in dependencies, and workflow safety
+
+inputs:
+  base:
+    description: Commit to check new commits and changed workflows from; empty checks everything
+    default: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+  workflows:
+    description: '"auto" (when .github changed since base), "true" or "false"'
+    default: auto
+
+runs:
+  using: composite
+  steps:
+    - name: Tools
+      shell: bash
+      run: sh "$GITHUB_ACTION_PATH/../tools/install.sh" gitleaks osv-scanner actionlint
+
+    - name: No secrets in the new commits
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+      run: |
+        if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          gitleaks git --no-banner --redact --log-opts="$BASE..HEAD" .
+        else
+          echo "No usable base commit: the whole history."
+          gitleaks git --no-banner --redact .
+        fi
+
+    - name: No known vulnerabilities in dependencies
+      shell: bash
+      # No Go call analysis: osv-scanner runs it with its own built-in
+      # govulncheck, compiled with an older Go, which can't load a module
+      # needing a newer one. On any Go finding the scan then fails (exit
+      # 127) before osv-scanner.toml applies, so even an accepted finding
+      # fails the job. Each repo's Go job runs govulncheck itself, with the
+      # repo's own Go.
+      # 128: no lockfile or no dependencies found, nothing to check.
+      run: |
+        status=0
+        osv-scanner scan source --no-call-analysis=go -r . || status=$?
+        if [ "$status" -eq 128 ]; then
+          echo "No dependencies found: nothing to check."
+          exit 0
+        fi
+        exit "$status"
+
+    - name: Workflows
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        WHEN: ${{ inputs.workflows }}
+      run: |
+        run=$WHEN
+        if [ "$run" = auto ]; then
+          run=true
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- .github; then
+            run=false
+          fi
+        fi
+        if [ "$run" != true ]; then
+          echo "Workflows unchanged: skipped."; exit 0
+        fi
+        if [ ! -d .github/workflows ]; then
+          echo "No workflows."; exit 0
+        fi
+        actionlint
+        config=""
+        if [ -f .github/zizmor.yml ]; then config="--config .github/zizmor.yml"; fi
+        # shellcheck disable=SC2086
+        pipx run --spec zizmor==1.16.3 zizmor --offline $config .github
