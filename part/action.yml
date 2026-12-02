@@ -1,0 +1,22 @@
+# Runs one part of a repo's checks (a function in its ci-parts.sh): the
+# same commands make ci runs on a laptop (engine/ci-local.sh). Set up the
+# part's toolchain first (setup-node, setup-go, etc.):
+#
+#   - uses: fennec-software-labs/actions/part@v1
+#     with:
+#       part: app
+name: Run a part
+description: One part's commands from the repo's ci-parts.sh
+
+inputs:
+  part:
+    description: The part's name in ci-parts.sh
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PART: ${{ inputs.part }}
+      run: sh "$GITHUB_ACTION_PATH/../engine/ci-local.sh" --part "$PART"
