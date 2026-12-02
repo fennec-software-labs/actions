@@ -140,6 +140,7 @@ if has '^\.github/' && [ -d .github/workflows ]; then
 	else
 		zv=$(curl -fsSL --retry 3 "$actions_raw/security/action.yml" | grep -o 'zizmor==[0-9.]*' | head -1)
 	fi
+	[ -n "$zv" ] || fail "couldn't read the zizmor version"
 	if ! { [ -x "$cache/zizmor-venv/bin/zizmor" ] && "$cache/zizmor-venv/bin/zizmor" --version | grep -q "${zv#zizmor==}"; }; then
 		python3 -m venv "$cache/zizmor-venv" && "$cache/zizmor-venv/bin/pip" -q install "$zv"
 	fi

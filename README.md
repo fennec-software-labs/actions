@@ -53,13 +53,7 @@ Runs one part function from `ci-parts.sh`, matching what runs locally. Set up th
 
 ## Running the engine locally
 
-Repos with a `ci-parts.sh` at the root can run the exact same checks locally before pushing, with no GitHub CLI auth needed. Fetch `engine/ci-local.sh` from `raw.githubusercontent.com` at `v1`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/fennec-software-labs/actions/v1/engine/ci-local.sh | sh
-```
-
-Or cache it in a `Makefile` target:
+Repos with a `ci-parts.sh` at the root can run the exact same checks locally before pushing, with no GitHub CLI auth needed. Download `engine/ci-local.sh` from `raw.githubusercontent.com` at `v1` in a `Makefile` target:
 
 ```makefile
 ci:
