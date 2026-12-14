@@ -35,13 +35,16 @@ change it safely later, and what a talk or paper is written from.
   next and links the ADR by title; the ADR says why.
 <!-- fennec-standard v1 decisions: end -->
 
-<!-- fennec-standard v3 practices: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v4 practices: begin (managed: den standard update; change it in project-template) -->
 ## Practices (every Fennec Signals project)
 
 - **Secrets only in `.env`** (gitignored). `.env.example` lists every key
   with a placeholder value. Never commit a key, password, token or keystore.
   A key or token we generate is at least 32 random bytes (256 bits), so
-  it keeps 128-bit strength against quantum search.
+  it keeps 128-bit strength against quantum search. A check on a token
+  someone else supplies counts bytes after decoding (32 hex characters
+  are only 128 bits) and refuses patterned ones; make one with
+  `openssl rand -base64 32`.
 - **Secrets never in chat or on a command line.** Put a value into
   GitHub (or any store) from a file or a hidden prompt:
   `gh secret set NAME --env <env> < file`, or
@@ -107,7 +110,10 @@ change it safely later, and what a talk or paper is written from.
   with, or a milestone the owner names (1.0 = public launch). A release
   with both fixes and features is a feature release.
 - **No hard-coded tunables.** Limits, windows, retention and rule values
-  are settings an admin can change, not constants.
+  are settings an admin can change, not constants. They live in a
+  settings file whose example (`config.example.yaml`, like
+  `.env.example`) is committed and lists every setting with a safe
+  default; the real file is gitignored.
 - **Pin the toolchain** (language versions, build tools) in one place each,
   and move pins together, on purpose.
 - **Copy:** plain words, short, no em dashes.
@@ -120,7 +126,9 @@ change it safely later, and what a talk or paper is written from.
   parameters; the server never sends to an address a user supplied;
   webhooks are confirmed with the sender before acting; every request has
   a size limit; sign-in gives the same answer for every address; text
-  other people wrote is data to an AI, never instructions. Every check
+  other people wrote is data to an AI, never instructions. Outbound
+  connections use TLS 1.3 (its key exchange resists quantum attacks);
+  1.2 only as a named setting for a server that can't do 1.3. Every check
   has a test that refuses the wrong person.
 - **Security checks on every change.** CI's `security` job (`fennec-software-labs/actions/security@v1`): no secret in new commits, no known vulnerability in any
   dependency, and the workflows' own safety. Keep it green by fixing, not
@@ -136,7 +144,7 @@ change it safely later, and what a talk or paper is written from.
   reference material (how a feature works, API lists, history) goes in
   linked notes (`agent-notes/`), read when needed. Each file stays under
   24,000 bytes, where some agents cut it.
-<!-- fennec-standard v3 practices: end -->
+<!-- fennec-standard v4 practices: end -->
 
 <!-- fennec-standard v1 resources: begin (managed: den standard update; change it in project-template) -->
 ## Resource rules (the stack: GitHub, Neon, Fly.io, Cloudflare)
@@ -180,6 +188,45 @@ keeps something awake, say so in the PR.
 - Production deploys only from tags; staging on push to `main`, filtered by
   path.
 <!-- fennec-standard v2 resources/github-actions: end -->
+
+<!-- fennec-standard v1 resources/neon: begin (managed: den standard update; change it in project-template) -->
+### Neon (Postgres; billed while the database is awake)
+
+- The database must be able to sleep. Never add a timer that queries it.
+- Health checks never touch the database.
+- Background work wakes on demand: queues drain when the app wakes, plus
+  one timer to the next due retry; daily maintenance is started by a
+  request, at most every N hours.
+- Idle pool connections close after about a minute; long-lived listeners
+  stop after an idle period.
+- One Neon project per environment (production, staging). Tests use a
+  local or CI Postgres, never Neon.
+<!-- fennec-standard v1 resources/neon: end -->
+
+<!-- fennec-standard v1 resources/fly: begin (managed: den standard update; change it in project-template) -->
+### Fly.io
+
+- Smallest machine that works (start at shared-cpu-1x, 512 MB), one
+  machine per app.
+- Staging stops when idle (`auto_stop_machines = "stop"`). Production is
+  always on only for a written reason (for example webhooks that can't
+  wait for a cold start).
+- Health check on a route that doesn't touch the database.
+- Migrations as `release_command`; blue-green deploys; migrations only add,
+  so the old version keeps working while the new one starts.
+- One image for staging and production: multi-stage Dockerfile, nothing
+  but the binary and its assets in the final stage.
+<!-- fennec-standard v1 resources/fly: end -->
+
+<!-- fennec-standard v1 resources/cloudflare: begin (managed: den standard update; change it in project-template) -->
+### Cloudflare
+
+- Files (audio, uploads, exports) go to R2, never the database. R2 has no
+  download fees; serve from R2 where possible instead of through the app.
+- Proxied DNS, with caching on static assets.
+- Development through a tunnel exposes only the paths that must be public.
+  Dev-only routes are never reachable through it.
+<!-- fennec-standard v1 resources/cloudflare: end -->
 
 <!-- fennec-standard v1 resources/other-free-tiers: begin (managed: den standard update; change it in project-template) -->
 ### Other free tiers (email, push, and so on)
