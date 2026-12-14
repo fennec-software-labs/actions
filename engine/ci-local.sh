@@ -77,7 +77,17 @@ fi
 run_part() {
 	say "$1"
 	command -v "$1" > /dev/null 2>&1 || fail "$parts_file has no function $1"
-	( "$1" ) || fail "$1"
+	# Its own subshell with set -e in force. Written as ( "$1" ) || fail,
+	# the shell ignores set -e inside the part, so only its last command
+	# would count: a failing test followed by a passing check passed.
+	set +e
+	(
+		set -e
+		"$1"
+	)
+	rc=$?
+	set -e
+	[ "$rc" -eq 0 ] || fail "$1 (exit $rc)"
 }
 if [ "${1:-}" = --part ]; then
 	[ -n "${2:-}" ] || fail "--part needs a part's name"
