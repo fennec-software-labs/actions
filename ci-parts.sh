@@ -4,6 +4,7 @@ parts="shell"
 
 shell_paths='\.sh$'
 shell() {
-	sh -n tools/install.sh
-	sh -n engine/ci-local.sh
+	sh -n tools/install.sh &&
+		sh -n engine/ci-local.sh &&
+		sh tests/part-fails.sh
 }
