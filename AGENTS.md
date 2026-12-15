@@ -11,7 +11,7 @@ change it in project-template), and the core block below is the part every
 agent must see. Keep each file under 24,000 bytes: long runbooks go in
 docs or skills, linked from here. -->
 
-<!-- fennec-standard v1 core: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v2 core: begin (managed: den standard update; change it in project-template) -->
 ## Org rules (Fennec Signals)
 
 The full rules are in `.agents/rules/fennec-standard.md`: read it before
@@ -33,8 +33,9 @@ changing anything. These hold everywhere, always:
   `.github/`.
 - **Security rules first** for sign-in, who may see what, database
   access, endpoints, webhooks, outbound requests, uploads, logs, secrets
-  or AI features (the full rules, and the secure-change skill).
-<!-- fennec-standard v1 core: end -->
+  or AI features (the full rules, and the secure-change skill:
+  `.agents/skills/secure-change/SKILL.md`).
+<!-- fennec-standard v2 core: end -->
 
 ## Source of truth
 
