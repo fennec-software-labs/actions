@@ -35,7 +35,7 @@ change it safely later, and what a talk or paper is written from.
   next and links the ADR by title; the ADR says why.
 <!-- fennec-standard v1 decisions: end -->
 
-<!-- fennec-standard v4 practices: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v6 practices: begin (managed: den standard update; change it in project-template) -->
 ## Practices (every Fennec Signals project)
 
 - **Secrets only in `.env`** (gitignored). `.env.example` lists every key
@@ -82,6 +82,31 @@ change it safely later, and what a talk or paper is written from.
   related changes into one PR rather than many.
 - **Branch and pull request** for every change; squash merge. Commit or
   push only when asked.
+- **Working alongside others** (people and agents, sometimes at once):
+  - **Claim before starting.** If an issue is assigned or labeled
+    `in-progress`, don't take it; ask. If `den` is installed (`den
+    version` works), claim with `den work start owner/repo#n` (add
+    `-agent <tool>` if den can't tell which tool you are): it labels,
+    assigns, comments, and makes the branch, the draft pull request and
+    a worktree. `den work` shows who has what. Without den, claim by
+    hand: assign it, add `in-progress` and `agent:<tool>`
+    (`agent:claude`, `agent:antigravity`, `agent:codex`; people need
+    none), and comment "Taking this: <tool>, branch <name>". Every
+    agent works under the same login, so the label says which one is
+    in.
+  - **den missing:** tell the owner, who installs it; don't install it
+    yourself.
+  - **One branch per session, in its own worktree or its own clone,**
+    named `<tool>/<issue>-<short-name>`, never the owner's own clone.
+    **Open the draft pull request ("Closes #n") right after claiming,**
+    before writing code: it's how others see who is in the code.
+  - **Never commit to, rebase, delete or edit another session's branch
+    or worktree.** Stay inside the files the issue names; ask before
+    touching any other file, and say in the pull request why.
+  - **Shared files last:** `CHANGELOG.md`, the roadmap and doc indexes
+    are edited at the end, after rebasing on `main`.
+  - **Stopping:** comment where it stands; if not coming back, remove
+    `in-progress` and the assignment.
 - **Issues go where the fix goes.** A bug or feature of the product goes
   in its repo, written for anyone who runs it. How Fennec runs it (hosts,
   app names, secret setup, runbooks) goes in `ops`, with a link to the
@@ -144,7 +169,7 @@ change it safely later, and what a talk or paper is written from.
   reference material (how a feature works, API lists, history) goes in
   linked notes (`agent-notes/`), read when needed. Each file stays under
   24,000 bytes, where some agents cut it.
-<!-- fennec-standard v4 practices: end -->
+<!-- fennec-standard v6 practices: end -->
 
 <!-- fennec-standard v1 resources: begin (managed: den standard update; change it in project-template) -->
 ## Resource rules (the stack: GitHub, Neon, Fly.io, Cloudflare)
