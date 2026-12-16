@@ -35,7 +35,7 @@ change it safely later, and what a talk or paper is written from.
   next and links the ADR by title; the ADR says why.
 <!-- fennec-standard v1 decisions: end -->
 
-<!-- fennec-standard v7 practices: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v8 practices: begin (managed: den standard update; change it in project-template) -->
 ## Practices (every Fennec Signals project)
 
 - **Secrets only in `.env`** (gitignored). `.env.example` lists every key
@@ -112,6 +112,8 @@ change it safely later, and what a talk or paper is written from.
     editing that file too.
   - **Shared files last:** `CHANGELOG.md`, the roadmap and doc indexes
     are edited at the end, after rebasing on `main`.
+  - **Reviews:** reviews go on the pull request as a comment, in the
+    `review-pr` skill's format (`.agents/skills/review-pr/SKILL.md`).
   - **Stopping:** comment where it stands; if not coming back, remove
     `in-progress` and the assignment.
 - **Issues go where the fix goes.** A bug or feature of the product goes
@@ -179,7 +181,7 @@ change it safely later, and what a talk or paper is written from.
   reference material (how a feature works, API lists, history) goes in
   linked notes (`agent-notes/`), read when needed. Each file stays under
   24,000 bytes, where some agents cut it.
-<!-- fennec-standard v7 practices: end -->
+<!-- fennec-standard v8 practices: end -->
 
 <!-- fennec-standard v1 resources: begin (managed: den standard update; change it in project-template) -->
 ## Resource rules (the stack: GitHub, Neon, Fly.io, Cloudflare)
