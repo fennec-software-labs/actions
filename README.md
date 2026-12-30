@@ -53,6 +53,10 @@ Runs one part function from `ci-parts.sh`, matching what runs locally. Set up th
     part: app
 ```
 
+### `merged` (`fennec-software-labs/actions/merged@v1`)
+
+On a push to `main`, says whether this exact code already passed on its pull request, so the job can skip its checks. `passed` is `true` for a squash or merge commit of a pull request that was up to date with `main`, when this same workflow passed on its last commit. For a branch that was behind, a direct push, or when it can't tell, `passed` is `false` and everything runs. The run's summary says which, and why. See [Don't check a merge twice](#dont-check-a-merge-twice).
+
 ## One job, not three
 
 On a private repo, GitHub rounds every job up to a whole minute. A job that only works out the changed parts takes seconds and bills a minute, and so does one that only runs the security checks. Put them in one job, with each part as steps:
@@ -96,6 +100,43 @@ jobs:
   ```yaml
   if: ${{ !cancelled() && needs.security.outputs.parts != '' && fromJSON(needs.security.outputs.parts).flutter }}
   ```
+
+## Don't check a merge twice
+
+A repo that keeps CI on pushes to `main` checks each merge again, to catch two pull requests that pass alone but not together. When the pull request was up to date with `main`, the merge is the same code that already passed. In the job above, make `merged` the first step and add a condition to the checkout and security steps:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: read # merged: which pull request the commit came from
+  actions: read # merged: whether its checks passed
+
+jobs:
+  security:
+    # ...
+    steps:
+      - id: merged
+        uses: fennec-software-labs/actions/merged@v1
+      - id: checkout
+        if: steps.merged.outputs.passed != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Security
+        if: steps.merged.outputs.passed != 'true'
+        uses: fennec-software-labs/actions/security@v1
+      # changes and the parts stay as they are: they already need the checkout.
+```
+
+A skipped run costs one billed minute. What to know:
+
+- **Without `pull-requests: read` or `actions: read`** on a private repo, nothing breaks, but every check runs.
+- **Every job in the pull request's run must have passed.** A job skipped on the pull request, such as a separate job for a part the change didn't touch, counts as not passed, and everything runs.
+- **Only this workflow's run counts,** not other workflows or other apps' checks.
+- **Not caught:** a vulnerability published between the pull request's run and the merge (the next run finds it), and a pull request moved to `main` from another base branch after its last run, whose run tested it with the old base.
+- **Caches:** a cache saved on `main` is the one new pull requests can use. A skipped run saves none, so after a lockfile change new pull requests may install from scratch until a full run on `main`.
+- **Not for deploys.** Use it on checks only.
 
 ## Running the engine locally
 
