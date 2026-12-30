@@ -35,7 +35,7 @@ change it safely later, and what a talk or paper is written from.
   next and links the ADR by title; the ADR says why.
 <!-- fennec-standard v1 decisions: end -->
 
-<!-- fennec-standard v7 practices: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v8 practices: begin (managed: den standard update; change it in project-template) -->
 ## Practices (every Fennec Signals project)
 
 - **Secrets only in `.env`** (gitignored). `.env.example` lists every key
@@ -112,6 +112,8 @@ change it safely later, and what a talk or paper is written from.
     editing that file too.
   - **Shared files last:** `CHANGELOG.md`, the roadmap and doc indexes
     are edited at the end, after rebasing on `main`.
+  - **Reviews:** reviews go on the pull request as a comment, in the
+    `review-pr` skill's format (`.agents/skills/review-pr/SKILL.md`).
   - **Stopping:** comment where it stands; if not coming back, remove
     `in-progress` and the assignment.
 - **Issues go where the fix goes.** A bug or feature of the product goes
@@ -179,7 +181,7 @@ change it safely later, and what a talk or paper is written from.
   reference material (how a feature works, API lists, history) goes in
   linked notes (`agent-notes/`), read when needed. Each file stays under
   24,000 bytes, where some agents cut it.
-<!-- fennec-standard v7 practices: end -->
+<!-- fennec-standard v8 practices: end -->
 
 <!-- fennec-standard v1 resources: begin (managed: den standard update; change it in project-template) -->
 ## Resource rules (the stack: GitHub, Neon, Fly.io, Cloudflare)
@@ -189,15 +191,20 @@ accident. Before adding anything that runs on a timer, on every push, or
 keeps something awake, say so in the PR.
 <!-- fennec-standard v1 resources: end -->
 
-<!-- fennec-standard v2 resources/github-actions: begin (managed: den standard update; change it in project-template) -->
+<!-- fennec-standard v4 resources/github-actions: begin (managed: den standard update; change it in project-template) -->
 ### GitHub Actions (free plan, limited minutes)
 
 - `[skip ci]` in the commit message and PR title for docs-only changes,
   and **never in a PR that may be tagged**: the squash commit keeps the
   text, and GitHub then starts no workflow for a tag on that commit,
   releases included (fix: `gh workflow run <release>.yml --ref <tag>`).
-- Run only what a change touches: a `changes` job or `paths:` filters.
+- Run only what a change touches: the `changes` step or `paths:` filters.
   Editing a workflow runs everything.
+- One job, `security`, for the security checks, `changes` and the parts,
+  in that order: `changes` and the parts run the change's own code, so
+  they never come before the security checks. A part gets its own job only
+  when it needs another runner (the Mac) or is slow enough to be worth
+  its own minutes.
 - `concurrency` with `cancel-in-progress: true` on checks, so a new push
   cancels the old run. Never cancel a deploy in progress.
 - **Don't check the same commit twice.** When a staging deploy re-runs
@@ -213,16 +220,30 @@ keeps something awake, say so in the PR.
   about 10 times the normal run; deploys get the most room.
 - Cache dependencies (`setup-go`, `setup-node` with `cache`, Flutter
   `cache: true`, Cargo).
-- **Public repos** use only public actions and GitHub's hosted runners
-  (`ubuntu-latest`, `macos-latest`; free for public repos). Anyone can
-  open a pull request on a public repo, so its workflows never run
-  untrusted code on a self-hosted runner and never reach the org's
-  private repos.
 - No scheduled (cron) workflows without a reason written next to them.
   Dependency updates weekly and grouped, not daily.
 - Production deploys only from tags; staging on push to `main`, filtered by
   path.
-<!-- fennec-standard v2 resources/github-actions: end -->
+
+#### Public repos
+
+Anyone can open a pull request on a public repo (see `secure-change`
+section 11 for the full security rules, including private reporting):
+
+- **Outside pull requests are read, never built or run** on a person's
+  machine (`review-pr` step 2). CI on GitHub's hosted runners is the only
+  place they run.
+- **Require approval for all external contributors** before workflows
+  run (repo Settings, Actions, General; not first-time contributors
+  only).
+- **Use `pull_request`, never `pull_request_target`** with a checkout of
+  the pull request.
+- **Read-only `GITHUB_TOKEN`** (`permissions: contents: read`) and no
+  secrets on pull request runs.
+- **Only public actions and GitHub's hosted runners** (`ubuntu-latest`,
+  `macos-latest`; free for public repos). Never run untrusted code on a
+  self-hosted runner or reach the org's private repos.
+<!-- fennec-standard v4 resources/github-actions: end -->
 
 <!-- fennec-standard v1 resources/neon: begin (managed: den standard update; change it in project-template) -->
 ### Neon (Postgres; billed while the database is awake)
