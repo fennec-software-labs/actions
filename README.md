@@ -64,17 +64,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - id: changes
-        uses: fennec-software-labs/actions/changes@v1
       - name: Security
         uses: fennec-software-labs/actions/security@v1
+      - id: changes
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: fennec-software-labs/actions/changes@v1
       - name: "Part: app (Node)"
         if: ${{ !cancelled() && steps.changes.outcome == 'success' && fromJSON(steps.changes.outputs.parts).app }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -85,8 +87,8 @@ jobs:
           part: app
 ```
 
-- **Security comes before the parts.** A part runs the change's own code (`npm ci`, tests), which could tamper with checks that run after it in the same job.
-- **`!cancelled()`** still runs a part when security fails, so one run shows both results.
+- **Security comes first, before `changes` too.** `changes` loads the change's own `ci-parts.sh`, and a part runs its code (`npm ci`, tests). Either could tamper with checks that run after it in the same job.
+- **`!cancelled()`** still runs `changes` and the parts when security fails, so one run shows both results.
 - **The job stays named `security`**, so a ruleset that requires that check keeps working, and now requires the parts too.
 - **What's lost:** a part no longer has its own check on the pull request. The pull request shows one check, `security`; the failing step inside it says which part. The parts also wait for security (about 10 seconds) instead of running beside it.
 - **Keep a separate job** for a part that needs another runner (a Mac), or one slow enough that running beside the rest is worth its own minutes. Give the first job `outputs: parts: ${{ steps.changes.outputs.parts }}`, and the second `needs: security` and this condition, which runs it even when security fails and skips it on a draft:

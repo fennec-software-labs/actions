@@ -20,13 +20,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - id: changes
-        uses: ./changes
-      # Before the parts: they run the change's own code.
+      # First: "changes" and the parts run the change's own ci-parts.sh.
       - name: Security
         uses: ./security
         with:
@@ -34,6 +33,9 @@ jobs:
       - name: Audit composite actions with zizmor
         run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security changes part
       # !cancelled(): a security failure doesn't hide a part's result.
+      - id: changes
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./changes
       - name: "Part: shell"
         if: ${{ !cancelled() && steps.changes.outcome == 'success' && fromJSON(steps.changes.outputs.parts).shell }}
         uses: ./part

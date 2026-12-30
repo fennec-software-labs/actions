@@ -8,7 +8,8 @@
 #   # if: fromJSON(steps.changes.outputs.parts).app
 #
 # A step, not a job of its own: GitHub bills each job at least a whole
-# minute (README, "One job, not three").
+# minute (README, "One job, not three"). Put it after the security step: it
+# loads the change's own ci-parts.sh, which is code from the pull request.
 #
 # parts is JSON, {"app":true,"go":false}; a change to the workflows or to
 # ci-parts.sh, or no usable base (a first push), runs every part.
