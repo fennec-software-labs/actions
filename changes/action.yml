@@ -4,7 +4,11 @@
 #
 #   - id: changes
 #     uses: fennec-software-labs/actions/changes@v1
-#   # then a part job: if: fromJSON(needs.changes.outputs.parts).app
+#   # then, on the part's steps in the same job:
+#   # if: fromJSON(steps.changes.outputs.parts).app
+#
+# A step, not a job of its own: GitHub bills each job at least a whole
+# minute (README, "One job, not three").
 #
 # parts is JSON, {"app":true,"go":false}; a change to the workflows or to
 # ci-parts.sh, or no usable base (a first push), runs every part.
