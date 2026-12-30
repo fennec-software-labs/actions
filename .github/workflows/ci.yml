@@ -13,42 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      parts: ${{ steps.changes.outputs.parts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - id: changes
-        uses: ./changes
-
+  # One job: GitHub bills each job at least a whole minute, so the changed
+  # parts are worked out in a step and each part is a step too. It keeps the
+  # name "security" because the ruleset on main requires that check.
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./security
+      # First: "changes" and the parts run the change's own ci-parts.sh.
+      - name: Security
+        uses: ./security
         with:
           workflows: "true"
       - name: Audit composite actions with zizmor
         run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security changes part
-
-  shell:
-    needs: changes
-    if: fromJSON(needs.changes.outputs.parts).shell
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./part
+      # !cancelled(): a security failure doesn't hide a part's result.
+      - id: changes
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./changes
+      - name: "Part: shell"
+        if: ${{ !cancelled() && steps.changes.outcome == 'success' && fromJSON(steps.changes.outputs.parts).shell }}
+        uses: ./part
         with:
           part: shell

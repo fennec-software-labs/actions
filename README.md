@@ -37,9 +37,11 @@ Reads `ci-parts.sh` at the repository root and outputs a JSON map (`parts`) show
 ```yaml
 - id: changes
   uses: fennec-software-labs/actions/changes@v1
-# In downstream jobs:
-# if: fromJSON(needs.changes.outputs.parts).app
+# On the part's steps, later in the same job:
+# if: fromJSON(steps.changes.outputs.parts).app
 ```
+
+Run it as a step, not as a job of its own: see [One job, not three](#one-job-not-three).
 
 ### `part` (`fennec-software-labs/actions/part@v1`)
 
@@ -50,6 +52,50 @@ Runs one part function from `ci-parts.sh`, matching what runs locally. Set up th
   with:
     part: app
 ```
+
+## One job, not three
+
+On a private repo, GitHub rounds every job up to a whole minute. A job that only works out the changed parts takes seconds and bills a minute, and so does one that only runs the security checks. Put them in one job, with each part as steps:
+
+```yaml
+jobs:
+  security:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Security
+        uses: fennec-software-labs/actions/security@v1
+      - id: changes
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: fennec-software-labs/actions/changes@v1
+      - name: "Part: app (Node)"
+        if: ${{ !cancelled() && steps.changes.outcome == 'success' && fromJSON(steps.changes.outputs.parts).app }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: "Part: app"
+        if: ${{ !cancelled() && steps.changes.outcome == 'success' && fromJSON(steps.changes.outputs.parts).app }}
+        uses: fennec-software-labs/actions/part@v1
+        with:
+          part: app
+```
+
+- **Security comes first, before `changes` too.** `changes` loads the change's own `ci-parts.sh`, and a part runs its code (`npm ci`, tests). Either could tamper with checks that run after it in the same job.
+- **`!cancelled()`** still runs `changes` and the parts when security fails, so one run shows both results.
+- **The job stays named `security`**, so a ruleset that requires that check keeps working, and now requires the parts too.
+- **What's lost:** a part no longer has its own check on the pull request. The pull request shows one check, `security`; the failing step inside it says which part. The parts also wait for security (about 10 seconds) instead of running beside it.
+- **Keep a separate job** for a part that needs another runner (a Mac), or one slow enough that running beside the rest is worth its own minutes. Give the first job `outputs: parts: ${{ steps.changes.outputs.parts }}`, and the second `needs: security` and this condition, which runs it even when security fails and skips it on a draft:
+
+  ```yaml
+  if: ${{ !cancelled() && needs.security.outputs.parts != '' && fromJSON(needs.security.outputs.parts).flutter }}
+  ```
 
 ## Running the engine locally
 
