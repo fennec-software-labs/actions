@@ -20,6 +20,12 @@
 # gitleaks on the new commits and uncommitted files, osv-scanner, and
 # actionlint and zizmor when .github changed. Tools come from this repo's
 # pinned, checksummed installer, cached in ~/.cache/fennec-ci.
+#
+# Runs at the same time (several worktrees) share that cache, so a run
+# writes only to a folder of its own, run-*, removed when it ends. A
+# finished tool is moved to tool-<name>-<version>, which no run changes.
+# Tool folders unused for CI_CACHE_DAYS days (30) are deleted, by a run
+# that has the cache to itself.
 set -eu
 
 engine_dir=$(cd "$(dirname "$0")" && pwd)
@@ -105,24 +111,58 @@ for p in $parts; do
 done
 say "changed since origin/main: ${run:- no parts}"
 
+# Every run holds a shared lock on the cache until it ends. Only a run that
+# gets it alone cleans up: no other run is using a tool folder then, and any
+# run-* folder is left from a run that was killed. Runs never wait for each
+# other, only for a cleanup. Without flock, or on a disk that can't lock,
+# nothing is cleaned up.
+if command -v flock > /dev/null 2>&1; then
+	exec 9> "$cache/lock"
+	if flock -n -x 9 2> /dev/null; then
+		rm -rf "$cache"/run-*
+		find "$cache" -maxdepth 1 -type d -name 'tool-*' \
+			-mtime "+${CI_CACHE_DAYS:-30}" -exec rm -rf {} + || true
+	fi
+	flock -s 9 2> /dev/null || true
+fi
+run_dir=$(mktemp -d "$cache/run-XXXXXX")
+trap 'rm -rf "$run_dir"' EXIT
+# sh doesn't run the EXIT trap when a signal ends it, unless it exits here.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 actions_raw="https://raw.githubusercontent.com/fennec-software-labs/actions/v1"
+
+# Puts a cached tool on the PATH, if it's there. The touch marks it as used.
+cached() { # name version
+	touch -c "$cache/tool-$1-$2"
+	[ -x "$cache/tool-$1-$2/$1" ] || return 1
+	PATH=$cache/tool-$1-$2:$PATH
+}
+# Moves a finished tool's folder into the cache in one step. When another
+# run got there first the move fails, and that run's copy is as good.
+keep() { # name version folder
+	mv -fT "$3" "$cache/tool-$1-$2" 2> /dev/null || true
+	cached "$1" "$2" || fail "couldn't install $1 in $cache/tool-$1-$2"
+}
 
 tools() {
 	installer=$engine_dir/../tools/install.sh
 	if [ ! -f "$installer" ]; then
-		curl -fsSL --retry 3 "$actions_raw/tools/install.sh" > "$cache/install.sh.new"
-		if ! cmp -s "$cache/install.sh.new" "$cache/install.sh" 2> /dev/null; then
-			rm -rf "$cache/ci-tools"
-			mv "$cache/install.sh.new" "$cache/install.sh"
-		else
-			rm "$cache/install.sh.new"
-		fi
-		installer=$cache/install.sh
+		installer=$run_dir/install.sh
+		[ -f "$installer" ] || curl -fsSL --retry 3 "$actions_raw/tools/install.sh" > "$installer" ||
+			fail "couldn't download the tools installer"
 	fi
+	# The installer holds the versions, so its hash stands for them.
+	iv=$(sha256sum < "$installer" | cut -c1-16)
 	for t in "$@"; do
-		[ -x "$cache/ci-tools/$t" ] || RUNNER_TEMP=$cache GITHUB_PATH=/dev/null sh "$installer" "$t" > /dev/null
+		cached "$t" "$iv" && continue
+		mkdir -p "$run_dir/$t"
+		RUNNER_TEMP=$run_dir/$t GITHUB_PATH=/dev/null sh "$installer" "$t" > /dev/null ||
+			fail "couldn't install $t"
+		keep "$t" "$iv" "$run_dir/$t/ci-tools"
 	done
-	PATH=$cache/ci-tools:$PATH
 }
 
 say security
@@ -138,9 +178,9 @@ for f in $( (git diff --name-only HEAD; git ls-files --others --exclude-standard
 		fail "gitleaks: a secret in $f"
 	}
 done
-osv-scanner scan source --no-call-analysis=go -r . > "$cache/osv.txt" 2>&1 || {
+osv-scanner scan source --no-call-analysis=go -r . > "$run_dir/osv.txt" 2>&1 || {
 	# 128: no lockfile found, nothing to check.
-	[ $? -eq 128 ] || { cat "$cache/osv.txt"; fail "osv-scanner: a known vulnerability"; }
+	[ $? -eq 128 ] || { cat "$run_dir/osv.txt"; fail "osv-scanner: a known vulnerability"; }
 }
 if has '^\.github/' && [ -d .github/workflows ]; then
 	actionlint || fail actionlint
@@ -151,13 +191,21 @@ if has '^\.github/' && [ -d .github/workflows ]; then
 		zv=$(curl -fsSL --retry 3 "$actions_raw/security/action.yml" | grep -o 'zizmor==[0-9.]*' | head -1)
 	fi
 	[ -n "$zv" ] || fail "couldn't read the zizmor version"
-	if ! { [ -x "$cache/zizmor-venv/bin/zizmor" ] && "$cache/zizmor-venv/bin/zizmor" --version | grep -q "${zv#zizmor==}"; }; then
-		python3 -m venv "$cache/zizmor-venv" && "$cache/zizmor-venv/bin/pip" -q install "$zv"
+	zv=${zv#zizmor==}
+	if ! cached zizmor "$zv"; then
+		# zizmor is one binary that runs from any folder, so only it is
+		# kept: a venv holds its own path and wouldn't survive the move.
+		mkdir "$run_dir/zizmor"
+		{ python3 -m venv "$run_dir/venv" &&
+			"$run_dir/venv/bin/pip" -q install "zizmor==$zv" &&
+			mv "$run_dir/venv/bin/zizmor" "$run_dir/zizmor/" &&
+			"$run_dir/zizmor/zizmor" --version > /dev/null; } || fail "couldn't install zizmor $zv"
+		keep zizmor "$zv" "$run_dir/zizmor"
 	fi
 	config=""
 	[ -f .github/zizmor.yml ] && config="--config .github/zizmor.yml"
 	# shellcheck disable=SC2086
-	"$cache/zizmor-venv/bin/zizmor" --offline $config .github || fail zizmor
+	zizmor --offline $config .github || fail zizmor
 fi
 
 for p in $run; do
