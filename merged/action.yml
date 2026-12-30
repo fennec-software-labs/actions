@@ -1,0 +1,34 @@
+# On a push to main: did this exact code already pass on its pull request?
+# If so, the rest of the job can be skipped. Make it the first step of the
+# job, before the checkout, so a skipped run costs one billed minute:
+#
+#   - id: merged
+#     uses: fennec-software-labs/actions/merged@v1
+#   # then, on the checkout and the steps after it:
+#   # if: steps.merged.outputs.passed != 'true'
+#
+# The workflow needs these permissions (all read-only):
+#
+#   contents: read
+#   pull-requests: read   # which pull request the commit came from
+#   actions: read         # whether its checks passed
+#
+# passed is "true" only when everything in merged.sh's header holds. On any
+# other event, on any doubt and on any error it's "false": run everything.
+name: Already passed on its pull request
+description: Whether a push is a merge whose exact tree already passed this workflow on its pull request
+
+outputs:
+  passed:
+    description: '"true" when the checks can be skipped, otherwise "false"'
+    value: ${{ steps.merged.outputs.passed }}
+
+runs:
+  using: composite
+  steps:
+    - id: merged
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BEFORE: ${{ github.event.before }}
+      run: sh "$GITHUB_ACTION_PATH/merged.sh"
