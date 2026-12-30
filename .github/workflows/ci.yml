@@ -31,7 +31,7 @@ jobs:
         with:
           workflows: "true"
       - name: Audit composite actions with zizmor
-        run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security changes part
+        run: pipx run --spec zizmor==1.16.3 zizmor --offline tools security changes part merged
       # !cancelled(): a security failure doesn't hide a part's result.
       - id: changes
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
